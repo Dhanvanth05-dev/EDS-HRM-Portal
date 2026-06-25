@@ -1,0 +1,87 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: hrm-postgres
+    environment:
+      POSTGRES_USER: hrm_admin
+      POSTGRES_PASSWORD: secure_password_123
+      POSTGRES_DB: hrm_suite
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - hrm-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hrm_admin"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: hrm-backend
+    environment:
+      NODE_ENV: development
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: hrm_suite
+      DB_USER: hrm_admin
+      DB_PASSWORD: secure_password_123
+      JWT_SECRET: dev_jwt_secret_change_in_production
+      SMTP_HOST: mailhog
+      SMTP_PORT: 1025
+      CLIENT_URL: http://localhost:4200
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend/src:/app/src
+      - /app/node_modules
+    networks:
+      - hrm-network
+    command: npm run dev
+
+  # Frontend Angular
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: hrm-frontend
+    environment:
+      API_URL: http://localhost:3000
+    ports:
+      - "4200:4200"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend/src:/app/src
+      - /app/node_modules
+    networks:
+      - hrm-network
+    command: npm start
+
+  # Mailhog (Email Testing)
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: hrm-mailhog
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    networks:
+      - hrm-network
+
+volumes:
+  postgres_data:
+
+networks:
+  hrm-network:
+    driver: bridge
